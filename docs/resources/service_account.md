@@ -3,12 +3,12 @@
 page_title: "sharqey_service_account Resource - sharqey"
 subcategory: ""
 description: |-
-  A Sharqey service account (machine identity for CI), scoped to a subgroup. Token-based auth only — see SHARQEY_SA_TOKEN/SHARQEY_SA_PRIVATE_KEY in sharqey CLI. There is no update API: any config change replaces the resource (new keypair, new token, old one revoked).
+  A Sharqey service account (machine identity for CI), scoped to a subgroup. auth_type = "token" (default) issues a bearer token (SHARQEY_SA_TOKEN); auth_type = "oidc" uses workload identity federation instead (e.g. Gitea Actions id_token, see oidc_binding). Both need the private key (SHARQEY_SA_PRIVATE_KEY) to decrypt secrets. Only oidc_binding can be changed in place; any other config change replaces the resource (new keypair, old one revoked).
 ---
 
 # sharqey_service_account (Resource)
 
-A Sharqey service account (machine identity for CI), scoped to a subgroup. Token-based auth only — see SHARQEY_SA_TOKEN/SHARQEY_SA_PRIVATE_KEY in `sharqey` CLI. There is no update API: any config change replaces the resource (new keypair, new token, old one revoked).
+A Sharqey service account (machine identity for CI), scoped to a subgroup. `auth_type = "token"` (default) issues a bearer token (SHARQEY_SA_TOKEN); `auth_type = "oidc"` uses workload identity federation instead (e.g. Gitea Actions id_token, see `oidc_binding`). Both need the private key (SHARQEY_SA_PRIVATE_KEY) to decrypt secrets. Only `oidc_binding` can be changed in place; any other config change replaces the resource (new keypair, old one revoked).
 
 
 
@@ -22,13 +22,24 @@ A Sharqey service account (machine identity for CI), scoped to a subgroup. Token
 
 ### Optional
 
+- `auth_type` (String) "token" (default) or "oidc". With "oidc" an `oidc_binding` is required and there is no token. Changing it replaces the service account.
 - `description` (String)
+- `oidc_binding` (Attributes) Workload identity federation for `auth_type = "oidc"`: a CI job exchanges its OIDC id_token for a short-lived session (`sharqey ... --web-identity-token`). Updated in place. (see [below for nested schema](#nestedatt--oidc_binding))
 - `role` (String) Role within the group: "viewer" (default) or "contributor".
-- `ttl_days` (Number) Token lifetime in days (1-365, default 90 server-side). Only takes effect when the token is (re)created — changing it alone does not rotate an existing token, since it isn't a RequiresReplace attribute.
+- `ttl_days` (Number) Token lifetime in days (1-365, default 90 server-side). Only for `auth_type = "token"`. Only takes effect when the token is (re)created — changing it alone does not rotate an existing token, since it isn't a RequiresReplace attribute.
 
 ### Read-Only
 
 - `expires_at` (String) RFC3339 expiry of the token issued at creation time.
 - `id` (String) Service account user UUID, assigned by the server.
 - `private_key` (String, Sensitive) Armored OpenPGP private key generated locally for this service account, without passphrase. Use as SHARQEY_SA_PRIVATE_KEY. Never sent to the server.
-- `token` (String, Sensitive) Raw bearer token, returned once by the server at creation time. Use as SHARQEY_SA_TOKEN.
+- `token` (String, Sensitive) Raw bearer token, returned once by the server at creation time. Use as SHARQEY_SA_TOKEN. Null for `auth_type = "oidc"`.
+
+<a id="nestedatt--oidc_binding"></a>
+### Nested Schema for `oidc_binding`
+
+Required:
+
+- `allowed_audiences` (Set of String) Accepted `aud` values; the CI job requests one of them (Gitea: `audience` query parameter).
+- `issuer_url` (String) Issuer of the id_token; must serve /.well-known/openid-configuration and be reachable from the Sharqey server. Gitea Actions: `<ROOT_URL>/api/actions/oidc`.
+- `subject_pattern` (String) Glob (`*` is the only wildcard) matched against the id_token `sub`. Gitea Actions: `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/heads/main`.

@@ -49,7 +49,7 @@ resource "sharqey_secret" "copy" {
 | `sharqey_group` | A subgroup under an existing organization or group. |
 | `sharqey_secret` | An `env` or `account` secret. `value` and `notes` are write-only. |
 | `sharqey_file_secret` | A file secret (certificates, key files). `content_base64` is write-only. |
-| `sharqey_service_account` | A machine identity scoped to a subgroup, for CI. |
+| `sharqey_service_account` | A machine identity scoped to a subgroup, for CI. `auth_type = "token"` (default) or `"oidc"` (workload identity federation, e.g. Gitea Actions, via `oidc_binding`). |
 | `sharqey_sso` | Single sign-on (OIDC or SAML) for an organization. |
 | `ephemeral sharqey_secret` | Read a secret without writing it to state. |
 | `data sharqey_secret` | Read a secret into state, only for attributes that cannot take an ephemeral value. |
@@ -58,9 +58,9 @@ Organizations are created in the web app, not by this provider.
 
 ## What stays in state
 
-Secret values never do. `sharqey_service_account` returns its `token` and `private_key` once, at
-creation, so they are in state as sensitive values: encrypt your state (OpenTofu state encryption
-or an encrypted backend).
+Secret values never do. `sharqey_service_account` returns its `token` (token auth only) and
+`private_key` once, at creation, so they are in state as sensitive values: encrypt your state (OpenTofu state encryption
+or an encrypted backend). An `oidc` service account has no token, only the private key.
 
 ## Local database mode
 

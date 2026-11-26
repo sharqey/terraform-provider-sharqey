@@ -62,8 +62,8 @@ type CreateServiceAccountResult struct {
 
 // CreateServiceAccount — POST /g/{groupID}/service-accounts. WYŁĄCZNIE
 // subgrupy (nigdy org root, patrz internal/serviceaccount.Handler.Create w
-// password-manager). authType dziś tylko "token" jest wspierane przez ten
-// provider (OIDC binding to dalszy zakres, tasks/todo/062).
+// password-manager). authType: "token" albo "oidc" (dla "oidc" binding
+// ustawia SetServiceAccountOIDCBinding po kroku z kluczami).
 func (c *Client) CreateServiceAccount(groupID, name, description, role, authType string) (CreateServiceAccountResult, error) {
 	resp, err := c.do("POST", "/g/"+groupID+"/service-accounts", map[string]string{
 		"name": name, "description": description, "role": role, "auth_type": authType,
@@ -111,8 +111,9 @@ func (c *Client) CreateServiceAccountToken(userID string, ttlDays int) (CreateSe
 // po tagu) — jeśli password-manager kiedyś doda tagi, to się rozjedzie i
 // trzeba będzie to zsynchronizować.
 type ServiceAccountEntry struct {
-	UserID string `json:"UserID"`
-	Name   string `json:"Name"`
+	UserID   string `json:"UserID"`
+	Name     string `json:"Name"`
+	AuthType string `json:"AuthType"` // "token" | "oidc"; pusty = starszy serwer, czyli token
 }
 
 // ListServiceAccounts — GET /g/{groupID}/service-accounts. Roster BEZ
@@ -133,4 +134,54 @@ func (c *Client) RemoveServiceAccount(groupID, userID string) error {
 	}
 	_, err = decode[map[string]string](resp)
 	return err
+}
+
+// OIDCBinding — workload identity federation jednego service accounta typu
+// "oidc" (GET /service-accounts/{userID}/oidc-binding). Serwer serializuje
+// internal/serviceaccount.OIDCBinding bez tagów, więc odpowiedź ma nazwy pól
+// Go (jak ServiceAccountEntry); w żądaniach POST/PATCH są pola snake_case.
+type OIDCBinding struct {
+	IssuerURL        string   `json:"IssuerURL"`
+	AllowedAudiences []string `json:"AllowedAudiences"`
+	SubjectPattern   string   `json:"SubjectPattern"`
+}
+
+func oidcBindingBody(b OIDCBinding) map[string]any {
+	return map[string]any{
+		"issuer_url":        b.IssuerURL,
+		"allowed_audiences": b.AllowedAudiences,
+		"subject_pattern":   b.SubjectPattern,
+	}
+}
+
+// SetServiceAccountOIDCBinding — POST /service-accounts/{userID}/oidc-binding.
+// Tylko dla SA z auth_type=oidc; serwer pozwala na JEDEN binding (drugi POST
+// to 409, wtedy UpdateServiceAccountOIDCBinding).
+func (c *Client) SetServiceAccountOIDCBinding(userID string, b OIDCBinding) error {
+	resp, err := c.do("POST", "/service-accounts/"+userID+"/oidc-binding", oidcBindingBody(b))
+	if err != nil {
+		return err
+	}
+	_, err = decode[map[string]string](resp)
+	return err
+}
+
+// UpdateServiceAccountOIDCBinding — PATCH /service-accounts/{userID}/oidc-binding.
+func (c *Client) UpdateServiceAccountOIDCBinding(userID string, b OIDCBinding) error {
+	resp, err := c.do("PATCH", "/service-accounts/"+userID+"/oidc-binding", oidcBindingBody(b))
+	if err != nil {
+		return err
+	}
+	_, err = decode[map[string]string](resp)
+	return err
+}
+
+// GetServiceAccountOIDCBinding — GET /service-accounts/{userID}/oidc-binding.
+// Serwer zwraca 404, gdy binding jeszcze nie istnieje.
+func (c *Client) GetServiceAccountOIDCBinding(userID string) (OIDCBinding, error) {
+	resp, err := c.do("GET", "/service-accounts/"+userID+"/oidc-binding", nil)
+	if err != nil {
+		return OIDCBinding{}, err
+	}
+	return decode[OIDCBinding](resp)
 }
