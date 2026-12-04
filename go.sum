@@ -77,8 +77,8 @@ github.com/oklog/run v1.1.0/go.mod h1:sVPdnTZT1zYwAJeCMu2Th4T21pA3FPOQRfWjQlk7DV
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 h1:Jamvg5psRIccs7FGNTlIRMkT8wgtp5eCXdBlqhYGL6U=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/sharqey/goclient v0.1.0 h1:Hcy5IyC7GegcpywkO8hnFEsomKSnGRGuugNKIIEoAZw=
-github.com/sharqey/goclient v0.1.0/go.mod h1:QtQFL6x7CJPz3G6OaNS+4RGZ1TwIOTvuDHwlVtsX/GY=
+github.com/sharqey/goclient v0.1.2 h1:YbdauTRG56fOpSn0815HTGrmxJ+IdKxuvUJEx3bpCTg=
+github.com/sharqey/goclient v0.1.2/go.mod h1:QtQFL6x7CJPz3G6OaNS+4RGZ1TwIOTvuDHwlVtsX/GY=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/objx v0.3.0 h1:NGXK3lHquSN08v5vWalVI/L8XU9hdzE/G6xsrze47As=
 github.com/stretchr/objx v0.3.0/go.mod h1:qt09Ya8vawLte6SNmTgCsAVtYtaKzEcn8ATUoHMkEqE=
