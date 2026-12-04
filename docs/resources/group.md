@@ -24,3 +24,12 @@ A Sharqey subgroup, created under an existing group/organization root. Renaming/
 
 - `full_path` (String) Full path of the created subgroup, e.g. "acme-corp/infra/ci".
 - `id` (String) Group UUID, assigned by the server.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Pełna ścieżka istniejącej subgrupy (full_path), np. założonej ręcznie w UI.
+terraform import sharqey_group.desktop master/sharqey/password-manager-desktop
+```

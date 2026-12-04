@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -73,6 +74,52 @@ func (r *groupResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			},
 		},
 	}
+}
+
+var _ resource.ResourceWithImportState = &groupResource{}
+
+// splitGroupPath rozbija pełną ścieżkę grupy na rodzica i ostatni segment,
+// np. "master/sharqey/repo" -> ("master/sharqey", "repo"). Ścieżka bez
+// rodzica (sam root organizacji) jest błędem: provider nie zarządza rootami.
+func splitGroupPath(path string) (parent, last string, err error) {
+	path = strings.Trim(path, "/")
+	i := strings.LastIndex(path, "/")
+	if i <= 0 || i == len(path)-1 {
+		return "", "", fmt.Errorf("%q is not a subgroup path (expected \"<parent path>/<name>\", e.g. \"acme-corp/infra\"); organization roots are not managed by this provider", path)
+	}
+	return path[:i], path[i+1:], nil
+}
+
+// ImportState — ID importu to pełna ścieżka subgrupy (full_path), np.
+// "master/sharqey/password-manager-desktop". Pozwala przejąć grupę założoną
+// ręcznie w UI, zamiast ją odtwarzać (tworzenie dubla kończyłoby się konfliktem
+// nazwy). Parent i name wynikają ze ścieżki i nazwy zapisanej na serwerze; po
+// imporcie konfiguracja musi mieć ten sam parent i name, inaczej plan pokaże
+// replace (oba atrybuty mają RequiresReplace).
+func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if !r.pd.requireAPIMode("sharqey_group", &resp.Diagnostics) {
+		return
+	}
+	parentPath, _, err := splitGroupPath(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+		return
+	}
+	node, err := r.pd.api.ResolveGroup(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to resolve group", err.Error())
+		return
+	}
+	if node.ParentID == nil {
+		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("%q is an organization root; this provider only manages subgroups", req.ID))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &groupResourceModel{
+		ID:       types.StringValue(node.ID),
+		Parent:   types.StringValue(parentPath),
+		Name:     types.StringValue(node.Name),
+		FullPath: types.StringValue(node.FullPath),
+	})...)
 }
 
 func (r *groupResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
