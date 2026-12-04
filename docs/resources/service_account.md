@@ -41,5 +41,9 @@ A Sharqey service account (machine identity for CI), scoped to a subgroup. `auth
 Required:
 
 - `allowed_audiences` (Set of String) Accepted `aud` values; the CI job requests one of them (Gitea: `audience` query parameter).
-- `issuer_url` (String) Issuer of the id_token; must serve /.well-known/openid-configuration and be reachable from the Sharqey server. Gitea Actions: `<ROOT_URL>/api/actions/oidc`.
+- `issuer_url` (String) Issuer of the id_token, compared with its `iss` claim. Without `jwks_json` it must serve /.well-known/openid-configuration and be reachable from the Sharqey server. Gitea Actions: `<ROOT_URL>/api/actions/oidc`.
 - `subject_pattern` (String) Glob (`*` is the only wildcard) matched against the id_token `sub`. Gitea Actions: `repo:<owner>@<owner-id>/<repo>@<repo-id>:ref:refs/heads/main`.
+
+Optional:
+
+- `jwks_json` (String) Public signing keys of the issuer as a JWKS document. When set, Sharqey verifies tokens with these keys and never contacts the issuer — use it for a Gitea/GitLab/Jenkins that is not reachable from the internet (Gitea: `https://<host>/api/actions/oidc/jwks`). Only public keys are accepted. When the issuer rotates its key, update this value, otherwise logins fail.

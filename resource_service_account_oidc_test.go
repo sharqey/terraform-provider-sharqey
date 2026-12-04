@@ -15,7 +15,7 @@ import (
 
 func TestOIDCBindingRoundTrip(t *testing.T) {
 	in := client.OIDCBinding{IssuerURL: "https://i", AllowedAudiences: []string{"b", "a"}, SubjectPattern: "repo:*"}
-	out, err := oidcBindingFromClient(in).toClient(context.Background())
+	out, err := oidcBindingFromClient(in, nil).toClient(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,41 @@ func testBinding() *oidcBinding {
 		IssuerURL:        types.StringValue("https://i"),
 		AllowedAudiences: types.SetValueMust(types.StringType, []attr.Value{types.StringValue("a")}),
 		SubjectPattern:   types.StringValue("repo:*"),
+		JWKSJSON:         types.StringNull(),
+	}
+}
+
+func TestOIDCBindingJWKS(t *testing.T) {
+	ctx := context.Background()
+	const keys = `{"keys":[{"kty":"RSA","kid":"k","n":"x","e":"AQAB"}]}`
+
+	// null/pusty w konfiguracji => pusty string do serwera (czyści klucze).
+	out, err := oidcBindingFromClient(client.OIDCBinding{IssuerURL: "i", SubjectPattern: "s"}, nil).toClient(ctx)
+	if err != nil || out.JWKSJSON != "" {
+		t.Fatalf("expected empty jwks, got %q err=%v", out.JWKSJSON, err)
+	}
+
+	// Serwer bez kluczy => null w stanie (brak wiecznego diffu null vs "").
+	if b := oidcBindingFromClient(client.OIDCBinding{IssuerURL: "i", SubjectPattern: "s"}, nil); !b.JWKSJSON.IsNull() {
+		t.Fatal("expected null jwks_json when the server has none")
+	}
+
+	// Końcowy newline z file(): serwer zwraca przycięty tekst, stan zachowuje
+	// wartość z konfiguracji, a do serwera idzie przycięta.
+	prior := &oidcBinding{JWKSJSON: types.StringValue(keys + "\n")}
+	b := oidcBindingFromClient(client.OIDCBinding{IssuerURL: "i", SubjectPattern: "s", JWKSJSON: keys}, prior)
+	if b.JWKSJSON.ValueString() != keys+"\n" {
+		t.Fatalf("state should keep the configured value, got %q", b.JWKSJSON.ValueString())
+	}
+	out, _ = b.toClient(ctx)
+	if out.JWKSJSON != keys {
+		t.Fatalf("request should carry the trimmed JWKS, got %q", out.JWKSJSON)
+	}
+
+	// Zmiana po stronie serwera (np. ktoś wkleił inne klucze w UI) => dryf widoczny.
+	b = oidcBindingFromClient(client.OIDCBinding{IssuerURL: "i", SubjectPattern: "s", JWKSJSON: `{"keys":[]}`}, prior)
+	if b.JWKSJSON.ValueString() != `{"keys":[]}` {
+		t.Fatalf("drift should surface the server value, got %q", b.JWKSJSON.ValueString())
 	}
 }
 

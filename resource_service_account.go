@@ -79,6 +79,7 @@ type oidcBinding struct {
 	IssuerURL        types.String `tfsdk:"issuer_url"`
 	AllowedAudiences types.Set    `tfsdk:"allowed_audiences"`
 	SubjectPattern   types.String `tfsdk:"subject_pattern"`
+	JWKSJSON         types.String `tfsdk:"jwks_json"`
 }
 
 func (b *oidcBinding) toClient(ctx context.Context) (client.OIDCBinding, error) {
@@ -91,10 +92,29 @@ func (b *oidcBinding) toClient(ctx context.Context) (client.OIDCBinding, error) 
 		IssuerURL:        b.IssuerURL.ValueString(),
 		AllowedAudiences: audiences,
 		SubjectPattern:   b.SubjectPattern.ValueString(),
+		JWKSJSON:         strings.TrimSpace(b.JWKSJSON.ValueString()),
 	}, nil
 }
 
-func oidcBindingFromClient(b client.OIDCBinding) *oidcBinding {
+// jwksFromServer — null w stanie, gdy serwer nie ma statycznych kluczy.
+// Serwer przycina białe znaki (np. końcowy newline z file()), więc gdy
+// przycięta wartość z planu/stanu równa się tej z serwera, zostawiamy tę z
+// konfiguracji — inaczej plan pokazywałby wieczny diff.
+func jwksFromServer(prior types.String, server string) types.String {
+	if server == "" {
+		return types.StringNull()
+	}
+	if !prior.IsNull() && !prior.IsUnknown() && strings.TrimSpace(prior.ValueString()) == server {
+		return prior
+	}
+	return types.StringValue(server)
+}
+
+func oidcBindingFromClient(b client.OIDCBinding, prior *oidcBinding) *oidcBinding {
+	priorJWKS := types.StringNull()
+	if prior != nil {
+		priorJWKS = prior.JWKSJSON
+	}
 	elems := make([]attr.Value, 0, len(b.AllowedAudiences))
 	for _, a := range b.AllowedAudiences {
 		elems = append(elems, types.StringValue(a))
@@ -103,6 +123,7 @@ func oidcBindingFromClient(b client.OIDCBinding) *oidcBinding {
 		IssuerURL:        types.StringValue(b.IssuerURL),
 		AllowedAudiences: types.SetValueMust(types.StringType, elems),
 		SubjectPattern:   types.StringValue(b.SubjectPattern),
+		JWKSJSON:         jwksFromServer(priorJWKS, b.JWKSJSON),
 	}
 }
 
@@ -190,7 +211,11 @@ func (r *serviceAccountResource) Schema(ctx context.Context, req resource.Schema
 				Attributes: map[string]schema.Attribute{
 					"issuer_url": schema.StringAttribute{
 						Required:    true,
-						Description: "Issuer of the id_token; must serve /.well-known/openid-configuration and be reachable from the Sharqey server. Gitea Actions: `<ROOT_URL>/api/actions/oidc`.",
+						Description: "Issuer of the id_token, compared with its `iss` claim. Without `jwks_json` it must serve /.well-known/openid-configuration and be reachable from the Sharqey server. Gitea Actions: `<ROOT_URL>/api/actions/oidc`.",
+					},
+					"jwks_json": schema.StringAttribute{
+						Optional:    true,
+						Description: "Public signing keys of the issuer as a JWKS document. When set, Sharqey verifies tokens with these keys and never contacts the issuer — use it for a Gitea/GitLab/Jenkins that is not reachable from the internet (Gitea: `https://<host>/api/actions/oidc/jwks`). Only public keys are accepted. When the issuer rotates its key, update this value, otherwise logins fail.",
 					},
 					"allowed_audiences": schema.SetAttribute{
 						Required:    true,
@@ -395,7 +420,7 @@ func (r *serviceAccountResource) Read(ctx context.Context, req resource.ReadRequ
 				b, err := r.pd.api.GetServiceAccountOIDCBinding(a.UserID)
 				switch {
 				case err == nil:
-					state.OIDCBinding = oidcBindingFromClient(b)
+					state.OIDCBinding = oidcBindingFromClient(b, state.OIDCBinding)
 				case strings.Contains(err.Error(), "API error 404"):
 					// Binding jeszcze nie istnieje (przerwany Create) — plan
 					// pokaże różnicę i Update go ustawi.

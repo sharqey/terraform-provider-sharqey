@@ -144,6 +144,9 @@ type OIDCBinding struct {
 	IssuerURL        string   `json:"IssuerURL"`
 	AllowedAudiences []string `json:"AllowedAudiences"`
 	SubjectPattern   string   `json:"SubjectPattern"`
+	// JWKSJSON — klucze PUBLICZNE issuera wklejone zamiast discovery (pusty =
+	// serwer pobiera je z issuera). Zawsze wysyłane: pusty string czyści.
+	JWKSJSON string `json:"JWKSJSON"`
 }
 
 func oidcBindingBody(b OIDCBinding) map[string]any {
@@ -151,6 +154,7 @@ func oidcBindingBody(b OIDCBinding) map[string]any {
 		"issuer_url":        b.IssuerURL,
 		"allowed_audiences": b.AllowedAudiences,
 		"subject_pattern":   b.SubjectPattern,
+		"jwks_json":         b.JWKSJSON,
 	}
 }
 
