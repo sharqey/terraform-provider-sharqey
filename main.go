@@ -19,7 +19,7 @@ import (
 
 func main() {
 	err := providerserver.Serve(context.Background(), New, providerserver.ServeOpts{
-		Address: "registry.terraform.io/moscich/sharqey",
+		Address: "registry.terraform.io/sharqey/sharqey",
 	})
 	if err != nil {
 		log.Fatal(err)

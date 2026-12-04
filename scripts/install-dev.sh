@@ -14,12 +14,20 @@ arch="$(go env GOARCH)"
 os_arch="${os}_${arch}"
 
 binary="terraform-provider-sharqey_v${version}"
-dest="$HOME/.terraform.d/plugins/registry.terraform.io/moscich/sharqey/${version}/${os_arch}"
+# Adres zgodny z właścicielem repo na GitHubie (sharqey/terraform-provider-sharqey),
+# czyli z przyszłym wpisem w rejestrze. Dopóki jakiś stack ma jeszcze w stanie
+# adres moscich/sharqey (do czasu `tofu state replace-provider`), ustaw
+# LEGACY_NAMESPACE=1, żeby zainstalować też pod starą nazwą.
+namespaces=(sharqey)
+if [ "${LEGACY_NAMESPACE:-0}" = "1" ]; then namespaces+=(moscich); fi
 
 echo "==> go build -> ${binary}"
 go build -o "${binary}" .
 
-mkdir -p "${dest}"
-mv "${binary}" "${dest}/"
-
-echo "==> zainstalowano: ${dest}/${binary}"
+for ns in "${namespaces[@]}"; do
+  dest="$HOME/.terraform.d/plugins/registry.terraform.io/${ns}/sharqey/${version}/${os_arch}"
+  mkdir -p "${dest}"
+  cp "${binary}" "${dest}/"
+  echo "==> zainstalowano: ${dest}/${binary}"
+done
+rm -f "${binary}"
